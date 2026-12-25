@@ -1,4 +1,5 @@
 import logging
+import math
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -218,7 +219,12 @@ def get_game_value_parallel(app_ids):
                         price = 0.0
                     elif app_payload.get("success"):
                         final_price = game_data.get("price_overview", {}).get("final")
-                        if isinstance(final_price, (int, float)):
+                        if (
+                            isinstance(final_price, (int, float))
+                            and not isinstance(final_price, bool)
+                            and final_price >= 0
+                            and math.isfinite(final_price)
+                        ):
                             price = final_price / 100
                     batch_results.append((app_id, price))
                 return batch_results

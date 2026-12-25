@@ -26,6 +26,38 @@ class SteamApiTests(unittest.TestCase):
         self.assertCountEqual([call.kwargs["params"]["appids"] for call in get.call_args_list],
                               ["10", "30"])
 
+    @patch("steam_api.requests.get")
+    def test_malformed_prices_are_not_cached_and_can_be_retried(self, get):
+        self.addCleanup(steam_api.GAME_PRICE_CACHE.clear)
+        for cents in (True, False, -1, float("nan"), float("inf"), -float("inf")):
+            with self.subTest(cents=cents):
+                steam_api.GAME_PRICE_CACHE.clear()
+                response = Mock(status_code=200, headers={})
+                response.raise_for_status.return_value = None
+                response.json.return_value = {
+                    "10": {"success": True, "data": {"price_overview": {"final": cents}}}}
+                get.reset_mock()
+                get.return_value = response
+                self.assertEqual(steam_api.get_game_value_parallel([10]), {10: None})
+                self.assertNotIn(10, steam_api.GAME_PRICE_CACHE)
+                response.json.return_value["10"]["data"]["price_overview"]["final"] = 1299
+                self.assertEqual(steam_api.get_game_value_parallel([10]), {10: 12.99})
+                self.assertEqual(get.call_count, 2)
+                self.assertEqual(steam_api.GAME_PRICE_CACHE[10], 12.99)
+
+    @patch("steam_api.requests.get")
+    def test_zero_and_explicit_free_prices_are_preserved(self, get):
+        self.addCleanup(steam_api.GAME_PRICE_CACHE.clear)
+        response = Mock(status_code=200, headers={})
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "10": {"success": True, "data": {"price_overview": {"final": 0}}},
+            "20": {"success": True, "data": {"is_free": True}},
+        }
+        get.return_value = response
+        self.assertEqual(steam_api.get_game_value_parallel([10, 20]), {10: 0.0, 20: 0.0})
+        self.assertEqual(steam_api.GAME_PRICE_CACHE, {10: 0.0, 20: 0.0})
+
     """
     verify steam api value lookup behavior
     :returns: steam api test case
