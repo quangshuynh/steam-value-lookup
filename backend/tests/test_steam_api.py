@@ -5,6 +5,27 @@ import steam_api
 
 
 class SteamApiTests(unittest.TestCase):
+    @patch("steam_api.requests.get")
+    def test_duplicate_cache_misses_are_requested_once(self, get):
+        self.addCleanup(steam_api.GAME_PRICE_CACHE.clear)
+        steam_api.GAME_PRICE_CACHE[20] = 0.0
+
+        def store_response(url, **kwargs):
+            app_id = kwargs["params"]["appids"]
+            response = Mock(status_code=200, headers={})
+            response.raise_for_status.return_value = None
+            data = ({"success": True, "data": {"price_overview": {"final": 999}}}
+                    if app_id == "10" else {"success": False})
+            response.json.return_value = {app_id: data}
+            return response
+
+        get.side_effect = store_response
+        result = steam_api.get_game_value_parallel([10, 20, 10, 30, 30, 20])
+        self.assertEqual(result, {10: 9.99, 20: 0.0, 30: None})
+        self.assertEqual(get.call_count, 2)
+        self.assertCountEqual([call.kwargs["params"]["appids"] for call in get.call_args_list],
+                              ["10", "30"])
+
     """
     verify steam api value lookup behavior
     :returns: steam api test case
