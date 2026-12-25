@@ -229,7 +229,7 @@ def get_game_value_parallel(app_ids):
                 logger.info("Store prices unavailable for app batch %s: %s", batch, error)
         return [(app_id, None) for app_id in batch]
 
-    missing_app_ids = [app_id for app_id in app_ids if app_id not in results]
+    missing_app_ids = list(dict.fromkeys(app_id for app_id in app_ids if app_id not in results))
     # The Store endpoint only reliably returns complete data for one app per request.
     batches = [[app_id] for app_id in missing_app_ids]
     if not batches:
