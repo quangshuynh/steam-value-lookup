@@ -104,9 +104,17 @@ def test_lookup_handles_rejected_steam_api_key_without_exposing_details(owned_ga
     assert b"upstream detail" not in result.data
 
 
+def rendered_total_value(response):
+    return response.data.split(b'id="total-value">', 1)[1].split(b"</p>", 1)[0].strip()
+
+
+@pytest.mark.parametrize("game_prices, expected_total", [
+    ({10: 12.99, 20: 0.0}, b"$12.99"),
+    ({10: None, 20: None}, b"N/A"),
+])
 @patch.object(app_module, "get_inventory_values", return_value={})
 @patch.object(app_module, "get_achievement_summaries", return_value={})
-@patch.object(app_module, "get_game_value_parallel", return_value={10: 12.99, 20: 0.0})
+@patch.object(app_module, "get_game_value_parallel")
 @patch.object(app_module, "get_player_summaries", side_effect=lambda steam_id: profile_payload())
 @patch.object(app_module, "get_owned_games", return_value={
     "response": {
@@ -117,14 +125,15 @@ def test_lookup_handles_rejected_steam_api_key_without_exposing_details(owned_ga
     }
 })
 def test_lookup_renders_profile_games_and_aggregate_value(
-    owned_games, player, prices, achievements, inventories, client
+    owned_games, player, prices, achievements, inventories, client, game_prices, expected_total
 ):
+    prices.return_value = game_prices
     response = client.post("/lookup", data={"steam_id": "76561198000000000"})
 
     assert response.status_code == 200
     assert b"Test Player" in response.data
     assert b"Paid Game" in response.data
-    assert b"$12.99" in response.data
+    assert rendered_total_value(response) == expected_total
     prices.assert_called_once_with([10, 20])
     achievements.assert_called_once_with("76561198000000000", [10])
 
@@ -133,7 +142,7 @@ def test_lookup_renders_profile_games_and_aggregate_value(
 @patch.object(app_module, "get_achievement_summaries", return_value={})
 @patch.object(app_module, "get_game_value_parallel", return_value={})
 @patch.object(app_module, "get_player_summaries", side_effect=lambda steam_id: profile_payload())
-@patch.object(app_module, "get_owned_games", return_value={"response": {}})
+@patch.object(app_module, "get_owned_games", return_value={"response": {"game_count": 0}})
 def test_lookup_handles_library_with_no_games(
     owned_games, player, prices, achievements, inventories, client
 ):
@@ -143,6 +152,32 @@ def test_lookup_handles_library_with_no_games(
     assert b"Test Player" in response.data
     assert b'id="total-games">0<' in response.data
     assert b'id="total-hours">0.0<' in response.data
+    assert rendered_total_value(response) == b"$0.00"
+
+
+@pytest.mark.parametrize("library", [
+    pytest.param({}, id="private"),
+    pytest.param({"game_count": 2}, id="missing-games"),
+    pytest.param({"game_count": False}, id="invalid-count"),
+])
+@patch.object(app_module, "get_inventory_values", return_value={})
+@patch.object(app_module, "get_achievement_summaries", return_value={})
+@patch.object(app_module, "get_game_value_parallel", return_value={})
+@patch.object(app_module, "get_player_summaries", return_value=profile_payload())
+@patch.object(app_module, "get_owned_games")
+def test_lookup_reports_private_or_unavailable_game_details(
+    owned_games, player, prices, achievements, inventories, client, library
+):
+    owned_games.return_value = {"response": library}
+    response = client.post("/lookup", data={"steam_id": "76561198000000000"})
+
+    assert response.status_code == 200
+    assert b"Steam game details are private or unavailable" in response.data
+    assert b'id="total-games"' not in response.data
+    assert b'id="total-value"' not in response.data
+    prices.assert_not_called()
+    achievements.assert_not_called()
+    inventories.assert_not_called()
 
 
 @patch.object(app_module, "vanity_url", side_effect=ValueError("Unknown vanity name"))
@@ -156,7 +191,7 @@ def test_lookup_shows_vanity_resolution_error(vanity, client):
 @patch.object(app_module, "get_inventory_values", return_value={})
 @patch.object(app_module, "get_achievement_summaries", return_value={})
 @patch.object(app_module, "get_game_value_parallel", return_value={})
-@patch.object(app_module, "get_owned_games", return_value={"response": {}})
+@patch.object(app_module, "get_owned_games", return_value={"response": {"game_count": 0}})
 @patch.object(app_module, "get_player_summaries", side_effect=lambda steam_id: profile_payload())
 @patch.object(app_module, "vanity_url", return_value="76561198000000000")
 def test_lookup_resolves_vanity_before_fetching_profile(
@@ -167,12 +202,13 @@ def test_lookup_resolves_vanity_before_fetching_profile(
     assert response.status_code == 200
     vanity.assert_called_once_with("test-player")
     owned_games.assert_called_once_with("76561198000000000")
+    player.assert_called_once_with("76561198000000000")
 
 
 @patch.object(app_module, "get_inventory_values", return_value={})
 @patch.object(app_module, "get_achievement_summaries", return_value={})
 @patch.object(app_module, "get_game_value_parallel", return_value={})
-@patch.object(app_module, "get_owned_games", return_value={"response": {}})
+@patch.object(app_module, "get_owned_games", return_value={"response": {"game_count": 0}})
 @patch.object(app_module, "get_player_summaries", side_effect=lambda steam_id: profile_payload())
 @patch.object(app_module, "vanity_url")
 def test_lookup_uses_numeric_steam_id_without_vanity_resolution(
@@ -183,3 +219,4 @@ def test_lookup_uses_numeric_steam_id_without_vanity_resolution(
     assert response.status_code == 200
     vanity.assert_not_called()
     owned_games.assert_called_once_with("76561198000000000")
+    player.assert_called_once_with("76561198000000000")
