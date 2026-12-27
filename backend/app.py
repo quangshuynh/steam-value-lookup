@@ -61,8 +61,20 @@ def lookup():
             steam_id = steamid_entry
 
         user_data = get_owned_games(steam_id)
-        if not isinstance(user_data.get('response'), dict):
+        library = user_data.get('response') if isinstance(user_data, dict) else None
+        if not isinstance(library, dict):
             raise ValueError("Steam library data is unavailable. Confirm that the profile and game details are public.")
+
+        # Steam omits "games" for both hidden and empty libraries. Only a
+        # public empty library reports a game_count of zero.
+        games = library.get('games', [])
+        count = library.get('game_count')
+        confirmed_empty = type(count) is int and count == 0
+        if not isinstance(games, list) or (not games and not confirmed_empty):
+            raise ValueError(
+                "Steam game details are private or unavailable. "
+                "Check that Game details are public in Steam privacy settings."
+            )
 
         # player info
         player_data = get_player_summaries(steam_id)
@@ -79,10 +91,7 @@ def lookup():
         else:
             raise ValueError("Steam profile data is unavailable. Confirm that the profile is public.")
 
-        # Steam omits "games" for an empty public library. Normalize that
-        # response so the results page can still render zero-value statistics.
         if 'response' in user_data:
-            games = user_data['response'].get('games', [])
             app_ids = [game['appid'] for game in games]
             achievement_app_ids = [
                 game['appid']
@@ -123,7 +132,7 @@ def lookup():
             total_playtime_minutes = sum(game.get('playtime_forever', 0) for game in games)
             total_playtime_hours = round(total_playtime_minutes / 60, 2)
             average_playtime_hours = round(total_playtime_hours / total_games, 2) if total_games > 0 else 0
-            total_value = round(total, 2) if priced_games else None
+            total_value = round(total, 2) if priced_games or not total_games else None
             achievement_summaries = [
                 summary
                 for summary in achievements.values()
