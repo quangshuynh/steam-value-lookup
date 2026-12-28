@@ -78,18 +78,20 @@ def lookup():
 
         # player info
         player_data = get_player_summaries(steam_id)
-        if 'players' in player_data.get('response', {}) and player_data['response']['players']:
-            player = player_data['response']['players'][0]
-            user_data['player'] = {
-                'steamid': player.get('steamid'),
-                'name': player.get('personaname'),
-                'profile_url': player.get('profileurl'),
-                'avatar': player.get('avatar'),
-                'avatar_medium': player.get('avatarmedium'),
-                'avatar_full': player.get('avatarfull')
-            }
-        else:
+        summary = player_data.get('response') if isinstance(player_data, dict) else None
+        players = summary.get('players') if isinstance(summary, dict) else None
+        if not isinstance(players, list) or not players or not isinstance(players[0], dict):
             raise ValueError("Steam profile data is unavailable. Confirm that the profile is public.")
+
+        player = players[0]
+        user_data['player'] = {
+            'steamid': player.get('steamid'),
+            'name': player.get('personaname'),
+            'profile_url': player.get('profileurl'),
+            'avatar': player.get('avatar'),
+            'avatar_medium': player.get('avatarmedium'),
+            'avatar_full': player.get('avatarfull')
+        }
 
         if 'response' in user_data:
             app_ids = [game['appid'] for game in games]

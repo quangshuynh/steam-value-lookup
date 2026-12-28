@@ -180,6 +180,35 @@ def test_lookup_reports_private_or_unavailable_game_details(
     inventories.assert_not_called()
 
 
+@pytest.mark.parametrize("summary", [
+    pytest.param(None, id="null-payload"),
+    pytest.param({}, id="missing-response"),
+    pytest.param({"response": None}, id="null-response"),
+    pytest.param({"response": {}}, id="missing-players"),
+    pytest.param({"response": {"players": []}}, id="empty-players"),
+    pytest.param({"response": {"players": "invalid"}}, id="non-list-players"),
+    pytest.param({"response": {"players": [None]}}, id="null-player"),
+])
+@patch.object(app_module, "get_inventory_values")
+@patch.object(app_module, "get_achievement_summaries")
+@patch.object(app_module, "get_game_value_parallel")
+@patch.object(app_module, "get_player_summaries")
+@patch.object(app_module, "get_owned_games", return_value={
+    "response": {"games": [{"appid": 10, "playtime_forever": 120}]}
+})
+def test_lookup_reports_unavailable_profile_for_malformed_summary(
+    owned_games, player, prices, achievements, inventories, client, summary
+):
+    player.return_value = summary
+    response = client.post("/lookup", data={"steam_id": "76561198000000000"})
+
+    assert response.status_code == 200
+    assert b"Steam profile data is unavailable. Confirm that the profile is public." in response.data
+    prices.assert_not_called()
+    achievements.assert_not_called()
+    inventories.assert_not_called()
+
+
 @patch.object(app_module, "vanity_url", side_effect=ValueError("Unknown vanity name"))
 def test_lookup_shows_vanity_resolution_error(vanity, client):
     response = client.post("/lookup", data={"steam_id": "missing-user"})
