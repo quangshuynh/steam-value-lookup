@@ -363,6 +363,13 @@ table tr:hover {
     color: #4a90e2;
 }
 
+.stat .stat-detail {
+    margin-top: 0.35rem;
+    color: #c7c7d8;
+    font-size: 0.85rem;
+    font-weight: normal;
+}
+
 /* Table Styles */
 table {
     width: 100%;

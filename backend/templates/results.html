@@ -51,6 +51,10 @@
                                 N/A
                             {% endif %}
                         </p>
+                        {% if user_data['statistics']['total_games'] %}
+                            <p id="price-coverage" class="stat-detail">{{ user_data['statistics']['priced_games'] }} priced, {{ user_data['statistics']['free_games'] }} free, {{ user_data['statistics']['unavailable_games'] }} unavailable</p>
+                        {% endif %}
+                        <p id="value-disclaimer" class="stat-detail">Price data is estimated based on current U.S. store prices.</p>
                     </div>
                     <div class="stat">
                         <h3>Total Achievements:</h3>

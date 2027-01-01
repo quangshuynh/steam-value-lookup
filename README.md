@@ -41,7 +41,7 @@ Steam Value Lookup is a Flask web application that analyzes a Steam user's game 
 4. Achievement data is requested for games with recorded playtime.
 5. Flask renders the results page with calculated library statistics.
 
-Price data is estimated based on current U.S. store prices. Free games are listed as `$0.00`, while unavailable, delisted, or price-hidden games are listed as `N/A`.
+Price data is estimated based on current U.S. store prices. Free games are listed as `$0.00`, while unavailable, delisted, or price-hidden games are listed as `N/A`. The results page shows how many games are priced, free, and unavailable beside the total. Unavailable games are never added to the total, and games currently discounted to `$0.00` count as free.
 
 ## Requirements
 
