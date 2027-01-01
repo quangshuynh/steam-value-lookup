@@ -138,6 +138,53 @@ def test_lookup_renders_profile_games_and_aggregate_value(
     achievements.assert_called_once_with("76561198000000000", [10])
 
 
+@pytest.mark.parametrize("game_prices, expected_total, expected_coverage", [
+    pytest.param(
+        {10: 12.99, 20: 0.0, 30: None}, b"$12.99*",
+        b"1 priced, 1 free, 1 unavailable", id="mixed",
+    ),
+    pytest.param(
+        {10: 12.99, 20: 0.0, 30: 5.0}, b"$17.99",
+        b"2 priced, 1 free, 0 unavailable", id="complete",
+    ),
+    pytest.param(
+        {10: None, 20: 0.0, 30: None}, b"$0.00*",
+        b"0 priced, 1 free, 2 unavailable", id="only-free-known",
+    ),
+    pytest.param(
+        {10: None, 20: None, 30: None}, b"N/A",
+        b"0 priced, 0 free, 3 unavailable", id="all-unavailable",
+    ),
+])
+@patch.object(app_module, "get_inventory_values", return_value={})
+@patch.object(app_module, "get_achievement_summaries", return_value={})
+@patch.object(app_module, "get_game_value_parallel")
+@patch.object(app_module, "get_player_summaries", side_effect=lambda steam_id: profile_payload())
+@patch.object(app_module, "get_owned_games")
+def test_lookup_shows_price_coverage(
+    owned_games, player, prices, achievements, inventories, client,
+    game_prices, expected_total, expected_coverage
+):
+    owned_games.return_value = {
+        "response": {
+            "games": [
+                {"appid": app_id, "name": f"Game {app_id}", "playtime_forever": 0}
+                for app_id in (10, 20, 30)
+            ]
+        }
+    }
+    prices.return_value = game_prices
+    response = client.post("/lookup", data={"steam_id": "76561198000000000"})
+
+    assert response.status_code == 200
+    assert rendered_total_value(response) == expected_total
+    assert expected_coverage in response.data
+    assert b"estimated based on current U.S. store prices" in response.data
+    # Unavailable prices keep an empty sort value instead of becoming zero.
+    unavailable = sum(price is None for price in game_prices.values())
+    assert response.data.count(b'data-value=""') == unavailable
+
+
 @patch.object(app_module, "get_inventory_values", return_value={})
 @patch.object(app_module, "get_achievement_summaries", return_value={})
 @patch.object(app_module, "get_game_value_parallel", return_value={})
@@ -153,6 +200,7 @@ def test_lookup_handles_library_with_no_games(
     assert b'id="total-games">0<' in response.data
     assert b'id="total-hours">0.0<' in response.data
     assert rendered_total_value(response) == b"$0.00"
+    assert b'id="price-coverage"' not in response.data
 
 
 @pytest.mark.parametrize("library", [
